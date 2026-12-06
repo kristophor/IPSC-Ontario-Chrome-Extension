@@ -1,40 +1,16 @@
-// Load required scripts and stylesheets
-loadStylesheets([
-  "lib/bootstrap/css/bootstrap.min.css",
-  "lib/bootstrapTable/bootstrap-table.min.css",
-  "lib/content.css"
-]);
-
-loadScripts([
-  "lib/crypto.js",
-  "lib/bootstrap/js/bootstrap.bundle.min.js",
-  "lib/jquery.min.js",
-  "lib/bootstrapTable/js/bootstrap-table.min.js",
-  "utils/matchTable.js",
-  "utils/timewidget.js",
-  "utils/navbar.js"
-]);
-
 // When the DOM is ready, initialize tables
 $(document).ready(function () {
+  initializeSharedShell();
+  initializePscLinks();
+  if (initializeModernRanking()) return;
+  if (IPSCDirectory.init()) return;
+  if (initializeModernResults()) return;
+  if (/^\/registration\/(register|matchView)\/\d+/.test(location.pathname)) { initializeModernSignup(); return; }
+  if (!document.querySelector('#matchesFuture, #matchesPast')) { initializeBasicPage(); return; }
   removeStylesheets(["/registration/style/menubar.css"]);
-  initializeFutureMatchesTable();
-  initializePastMatchesTable();
   replaceDropdownWithNavbar();
-  addClock();
   replaceLogout();
-  addWatchButton();
-  addTabs();
-
-  const matchFutureTable = $("#matchesFuture");
-  matchFutureTable.on('sort.bs.table search.bs.table', function () {
-    console.log('sorted or searched')
-    // Remove watch buttons from previous search
-    matchFutureTable.find('.unwatch-button').remove();
-  
-    // Add watch buttons to new search
-    addWatchButton();
-  });
+  initializeModernCalendar();
 });
 
 function loadScripts(urls) {
@@ -63,4 +39,3 @@ function removeStylesheets(urls) {
     }
   });
 }
-

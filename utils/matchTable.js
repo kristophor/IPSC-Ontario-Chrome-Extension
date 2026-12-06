@@ -128,6 +128,7 @@ function addWatchButton() {
   // Select the table and iterate over each row
   $("#matchesFuture tbody tr").each(function () {
     var $row = $(this);
+    var link = $row.find('td:eq(3) a[href]').toArray().map(a => officialMatchLink(a.getAttribute('href'))).find(Boolean);
 
     // Check if the match is already in the watched list and update the button text and class accordingly
     chrome.storage.sync.get("watchedMatches", function (data) {
@@ -138,7 +139,7 @@ function addWatchButton() {
         var matchName = $row.find("td:eq(3)").text().trim();
       var matchId = CryptoJS.SHA256(matchDate + matchEvent + matchClub + matchName).toString();
       var matchIndex = watchedMatches.findIndex(function (match) {
-        return match.id === matchId;
+        return watchMatchesEntry(match, link, matchId);
       });
 
       if (matchIndex !== -1) {
@@ -167,7 +168,7 @@ function addWatchButton() {
           var watchedMatches = data.watchedMatches || [];
 
           var matchIndex = watchedMatches.findIndex(function (match) {
-            return match.id === matchId;
+            return watchMatchesEntry(match, link, matchId);
           });
 
           if (matchIndex === -1) {
@@ -178,7 +179,9 @@ function addWatchButton() {
               club: matchClub,
               name: matchName,
               registration: registration,
-              id: matchId
+              id: link ? link.id : matchId,
+              matchId: link ? link.matchId : null,
+              url: link ? link.url : null
             };
 
             watchedMatches.push(match);

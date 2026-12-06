@@ -1,73 +1,28 @@
+/* Shared native navigation: independent of official/extension Bootstrap versions. */
 function replaceDropdownWithNavbar(){
-    console.log('replacing navbar')
-    // Extract title, menus, and menu items from the original navbar
-    const $navbar = $('.navbar');
-    const title = $navbar.find('a:first').text();
-    const menus = $navbar.find('.dropdown');
-    const menuData = menus.map(function() {
-      const menuTitle = $(this).find('button').text().trim();
-      const menuItems = $(this).find('.dropdown-content a');
-      const menuItemsData = menuItems.map(function() {
-        return { title: $(this).text().trim(), href: $(this).attr('href') };
-      }).get();
-      return { title: menuTitle, items: menuItemsData };
-    }).get();
-
-    // Construct Bootstrap 5 navbar using extracted data
-    const $nav = $('<nav class="navbar navbar-expand-lg navbar-dark bg-dark"></nav>');
-    const $container = $('<div class="container"></div>');
-    const $title = $('<a class="navbar-brand" href="#">' + title + '</a>');
-    const $toggler = $('<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarContent" aria-controls="navbarContent" aria-expanded="false" aria-label="Toggle navigation"><span class="navbar-toggler-icon"></span></button>');
-    const $menuContainer = $('<div class="collapse navbar-collapse" id="navbarContent"></div>');
-    const $menuList = $('<ul class="navbar-nav me-auto mb-2 mb-lg-0"></ul>');
-
-    for (const menu of menuData) {
-      const $menu = $('<li class="nav-item dropdown"></li>');
-      const $menuTitle = $('<a class="nav-link dropdown-toggle" href="#" id="' + menu.title.toLowerCase() + 'Menu" role="button" data-bs-toggle="dropdown" aria-expanded="false">' + menu.title + '</a>');
-      const $menuItems = $('<ul class="dropdown-menu" aria-labelledby="' + menu.title.toLowerCase() + 'Menu"></ul>');
-      for (const item of menu.items) {
-        const $menuItem = $('<li><a class="dropdown-item" href="' + item.href + '">' + item.title + '</a></li>');
-        $menuItems.append($menuItem);
-      }
-      $menu.append($menuTitle, $menuItems);
-      $menuList.append($menu);
-    }
-
-    $menuContainer.append($menuList);
-    $container.append($title, $toggler, $menuContainer);
-    $nav.append($container);
-
-    // Replace original navbar with Bootstrap 5 navbar
-    $navbar.replaceWith($nav);
-
-  }
-
-  function replaceLogout(){
-    const $navbar = $('.navbar');
-    var $parent = $('header');
-    if ($parent.length===0) {
-        $parent = $('.ui-widget');
-    }
-    if ($parent.length === 0) {
-        $parent = $("body").find("h3:first");
-    }
-    if ($parent.length ===0) return
-    var $secondDiv = $parent.find('div:contains("Logout")');
-
-    // Extract the logout URL from the script
-    var logoutScript = $secondDiv.find('script').text();
-    if (logoutScript !== null ){
-        var logoutURL = logoutScript.match(/window\.location\s*=\s*"([^"]+)";/)[1];
-        var $logoutButton = $('<button>').addClass('nav-item btn btn-outline-warning me-2')
-            .text('Logout')
-            .click(function() {
-                window.location = logoutURL;
-        });
-        $navbar.append($logoutButton);
-    }
-    $secondDiv.remove();
-  }
-
+ if(document.querySelector('#ipsc-navigation'))return;
+ const old=document.querySelector('.navbar');if(!old)return;
+ const nav=document.createElement('nav');nav.id='ipsc-navigation';nav.className='navbar';nav.setAttribute('aria-label','Official navigation');
+ const copyLink=a=>{const link=document.createElement('a');link.textContent=a.textContent.trim();try{const u=new URL(a.getAttribute('href'),location.href);if(!/^https?:$/.test(u.protocol)||u.username||u.password)return null;link.href=u.href;}catch{return null;}return link;};
+ const first=old.querySelector('a[href]'),brand=first&&copyLink(first);if(brand){brand.className='in-brand';nav.append(brand);}
+ for(const group of old.querySelectorAll('.dropdown')){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=group.querySelector('button,.dropbtn')?.textContent.trim()||'Menu';const menu=document.createElement('div');menu.className='in-menu';for(const a of group.querySelectorAll('.dropdown-content a[href],.dropdown-menu a[href]')){const link=copyLink(a);if(link)menu.append(link);}if(!menu.children.length)continue;details.append(summary,menu);nav.append(details);details.addEventListener('toggle',()=>{if(details.open)for(const other of nav.querySelectorAll('details'))if(other!==details)other.open=false;});}
+ if(!nav.querySelector('details'))return;
+ old.replaceWith(nav);
+ nav.addEventListener('keydown',e=>{if(e.key==='Escape'){const d=e.target.closest('details');if(d){d.open=false;d.querySelector('summary').focus();e.stopPropagation();}}});
+ document.addEventListener('click',e=>{if(!nav.contains(e.target))for(const d of nav.querySelectorAll('details'))d.open=false;});
+}
+function replaceLogout(){
+ const nav=document.querySelector('#ipsc-navigation');if(!nav||nav.querySelector('.in-logout'))return;
+ const control=[...document.querySelectorAll('[onclick]')].find(n=>/^(?:nav)?logout\s*\(/i.test(n.getAttribute('onclick').trim()));if(!control)return;
+ control.classList.add('in-logout');if(!/^(A|BUTTON|INPUT)$/.test(control.tagName)){control.tabIndex=0;control.setAttribute('role','button');control.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();control.click();}});}nav.append(control);
+}
+function initializeSharedShell(){
+ document.body.classList.add('ipsc-enhanced');replaceDropdownWithNavbar();replaceLogout();
+}
+function initializeBasicPage(){
+ document.body.classList.add('ipsc-native-page');
+ for(const table of document.querySelectorAll('table')){if(table.closest('#ipsc-navigation')||table.querySelector('table')||!table.querySelector('th')||table.rows.length<2)continue;table.classList.add('ipsc-native-table');const wrap=document.createElement('div');wrap.className='ipsc-native-scroll';table.before(wrap);wrap.append(table);}
+}
   function addTabs() {
     var watchedUrl = chrome.runtime.getURL("watched.html");
     // Define the base URL for all event links
@@ -188,12 +143,19 @@ function replaceDropdownWithNavbar(){
             console.log(data)
           var watchedMatches = data.watchedMatches || [];
           console.log(watchedMatches)
+          let linksUpdated = false;
           watchedMatches.forEach(function (match) {
+            const link = resolveWatchLink(match);
+            if (link && (match.url !== link.url || match.matchId !== link.matchId)) {
+              match.url = link.url; match.matchId = link.matchId; linksUpdated = true;
+            }
             var $row = $("<tr>").appendTo($tbody);
             $("<td>").text(match.date).appendTo($row);
             $("<td>").text(match.event).appendTo($row);
             $("<td>").text(match.club).appendTo($row);
-            $("<td>").text(match.name).appendTo($row);
+            const $nameCell = $('<td>').appendTo($row);
+            if (link) $('<a>').attr({href: link.url, target: '_blank', rel: 'noopener noreferrer'}).text(match.name).appendTo($nameCell);
+            else $nameCell.text(match.name).append($('<small>').addClass('d-block text-muted').text('旧收藏缺少链接：在包含该赛事的 Future / Past 日历中打开 Watchlist 即可补齐。'));
             $("<td>").html(match.registration).appendTo($row);
             $("<td>").html('<button type="button" class="btn btn-danger unwatch-button" data-id="' 
                 + match.id + '">Unwatch</button></td>').appendTo($row);
