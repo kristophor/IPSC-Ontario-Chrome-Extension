@@ -18,7 +18,7 @@ const IPSCCalendar = (() => {
   const overall=links.find(x=>/\/OverallResults[^/]*\.jsp\?/i.test(x.url))?.url;
   const capacity=text(c[4].querySelector('[title^="Competitors"]'));
   const club=text(c[2]),name=text(c[3]),event=text(c[1]);
-  return [{...d,date,event,club,name,url:nameLink,matchId:official?.matchId,id:official?.id||[date,event,club,name].join('|'),psc,overall,capacity,registered:tr.classList.contains('registered'),registration:text(c[4]),actions:links.filter(x=>/\/registerForWork\/\d+/.test(x.url)).slice(0,1)}];
+  return [{...d,date,event,club,name,url:official?.url||nameLink,matchId:official?.matchId,id:official?.id||[date,event,club,name].join('|'),psc,overall,capacity,registered:tr.classList.contains('registered'),registration:text(c[4]),actions:links.filter(x=>/\/registerForWork\/\d+/.test(x.url)).slice(0,1)}];
  });}
  return {dates,inScope,parse,safeLink};
 })();
@@ -59,7 +59,7 @@ async function initializeModernCalendar(){
  function setOptions(select,values){const value=select.value;select.replaceChildren(new Option('全部',''));for(const v of [...new Set(values.filter(Boolean))].sort())select.append(new Option(v,v));select.value=[...select.options].some(o=>o.value===value)?value:'';}
  function options(){setOptions(club,records.map(r=>r.club));setOptions(kind,records.map(r=>r.event));setOptions(year,records.map(r=>r.start.slice(0,4)));}
  function savedFor(row){return watched.find(w=>w.id===row.id||(row.url&&resolveWatchLink(w,records)?.url===row.url)||['date','event','club','name'].every(k=>w[k]===row[k]));}
- async function toggleWatch(row,b){b.disabled=true;const before=watched;try{const latest=(await chrome.storage.sync.get('watchedMatches')).watchedMatches||[];watched=latest;const found=savedFor(row);watched=found?watched.filter(w=>w!==found):[...watched,{id:row.id,matchId:row.matchId||null,url:row.url,date:row.date,event:row.event,club:row.club,name:row.name}];await chrome.storage.sync.set({watchedMatches:watched});draw();}catch(e){watched=before;error.textContent='关注保存失败：'+e.message;b.disabled=false;}}
+ async function toggleWatch(row,b){b.disabled=true;const before=watched;try{watched=await readCleanWatchedMatches();const found=savedFor(row);watched=sanitizeWatchedMatches(found?watched.filter(w=>w!==found):[...watched,row]);await chrome.storage.sync.set({watchedMatches:watched});draw();}catch(e){watched=before;error.textContent='关注保存失败：'+e.message;b.disabled=false;}}
  function draw(){
   for(const [key,b] of Object.entries(tabsByScope)){b.setAttribute('aria-pressed',String(scope===key));b.disabled=busy;}
   const terms=search.value.toLowerCase().split(/\s+/).filter(Boolean);only=filter.value;
@@ -88,5 +88,5 @@ async function initializeModernCalendar(){
   const fresh=IPSCCalendar.parse(doc,u.href);const map=new Map(records.map(r=>[r.id,r]));for(const r of fresh)map.set(r.id,r);records=[...map.values()];loaded.add(next);options();
  }catch(e){error.textContent='读取失败：'+e.message+'。当前显示已读取的数据，可重试或查看官网原始列表。';retry.hidden=false;}finally{busy=false;draw();}}
  for(const n of [search,club,kind,year,filter,results])n.addEventListener(n===search?'input':'change',()=>{page=1;draw();});
- options();draw();try{watched=(await chrome.storage.sync.get('watchedMatches')).watchedMatches||[];watchReady=true;draw();}catch{error.textContent='无法读取扩展关注列表；赛事浏览仍可使用。';}
+ options();draw();try{watched=await readCleanWatchedMatches();watchReady=true;draw();}catch{error.textContent='无法读取扩展关注列表；赛事浏览仍可使用。';}
 }

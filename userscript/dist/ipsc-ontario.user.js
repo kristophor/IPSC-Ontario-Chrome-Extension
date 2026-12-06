@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IPSC Ontario Companion
 // @namespace    https://github.com/kristophor/IPSC-Ontario-Chrome-Extension
-// @version      1.7.2.1
+// @version      1.7.3.1
 // @description  Mobile calendar, squads, manual signup presets and PSC score comparison. No automatic registration.
 // @match        https://reg.ipsc-ont.org/registration/*
 // @run-at       document-end
@@ -87,6 +87,26 @@ function resolveWatchLink(match, calendar = watchCalendarLinks) {
 function watchMatchesEntry(match, link, legacyId) {
   const saved = officialMatchLink(match.url);
   return (link && (match.id === link.id || saved?.id === link.id)) || match.id === legacyId;
+}
+
+// Persist only display fields and canonical match URLs, never an original URL
+// or arbitrary properties copied from a page/old backup.
+function sanitizeWatchedMatches(values) {
+  if (!Array.isArray(values)) return [];
+  return values.filter(v=>v&&typeof v==='object').map(v=>{
+    const link=officialMatchLink(v.url), item={};
+    for(const key of ['date','event','club','name'])if(typeof v[key]==='string')item[key]=v[key];
+    if(link)Object.assign(item,link);
+    else if(typeof v.id==='string'&&/^(?:[a-f0-9]{16,128}|(?:match|event):\d+)$/.test(v.id))item.id=v.id;
+    // Text-only legacy records still resolve by their visible metadata.
+    return item;
+  });
+}
+async function readCleanWatchedMatches() {
+  const data=await chrome.storage.sync.get('watchedMatches');
+  const clean=sanitizeWatchedMatches(data.watchedMatches);
+  if(JSON.stringify(data.watchedMatches||[])!==JSON.stringify(clean))await chrome.storage.sync.set({watchedMatches:clean});
+  return clean;
 }
 
 
@@ -719,7 +739,7 @@ const IPSCCalendar = (() => {
   const overall=links.find(x=>/\/OverallResults[^/]*\.jsp\?/i.test(x.url))?.url;
   const capacity=text(c[4].querySelector('[title^="Competitors"]'));
   const club=text(c[2]),name=text(c[3]),event=text(c[1]);
-  return [{...d,date,event,club,name,url:nameLink,matchId:official?.matchId,id:official?.id||[date,event,club,name].join('|'),psc,overall,capacity,registered:tr.classList.contains('registered'),registration:text(c[4]),actions:links.filter(x=>/\/registerForWork\/\d+/.test(x.url)).slice(0,1)}];
+  return [{...d,date,event,club,name,url:official?.url||nameLink,matchId:official?.matchId,id:official?.id||[date,event,club,name].join('|'),psc,overall,capacity,registered:tr.classList.contains('registered'),registration:text(c[4]),actions:links.filter(x=>/\/registerForWork\/\d+/.test(x.url)).slice(0,1)}];
  });}
  return {dates,inScope,parse,safeLink};
 })();
@@ -760,7 +780,7 @@ async function initializeModernCalendar(){
  function setOptions(select,values){const value=select.value;select.replaceChildren(new Option('全部',''));for(const v of [...new Set(values.filter(Boolean))].sort())select.append(new Option(v,v));select.value=[...select.options].some(o=>o.value===value)?value:'';}
  function options(){setOptions(club,records.map(r=>r.club));setOptions(kind,records.map(r=>r.event));setOptions(year,records.map(r=>r.start.slice(0,4)));}
  function savedFor(row){return watched.find(w=>w.id===row.id||(row.url&&resolveWatchLink(w,records)?.url===row.url)||['date','event','club','name'].every(k=>w[k]===row[k]));}
- async function toggleWatch(row,b){b.disabled=true;const before=watched;try{const latest=(await chrome.storage.sync.get('watchedMatches')).watchedMatches||[];watched=latest;const found=savedFor(row);watched=found?watched.filter(w=>w!==found):[...watched,{id:row.id,matchId:row.matchId||null,url:row.url,date:row.date,event:row.event,club:row.club,name:row.name}];await chrome.storage.sync.set({watchedMatches:watched});draw();}catch(e){watched=before;error.textContent='关注保存失败：'+e.message;b.disabled=false;}}
+ async function toggleWatch(row,b){b.disabled=true;const before=watched;try{watched=await readCleanWatchedMatches();const found=savedFor(row);watched=sanitizeWatchedMatches(found?watched.filter(w=>w!==found):[...watched,row]);await chrome.storage.sync.set({watchedMatches:watched});draw();}catch(e){watched=before;error.textContent='关注保存失败：'+e.message;b.disabled=false;}}
  function draw(){
   for(const [key,b] of Object.entries(tabsByScope)){b.setAttribute('aria-pressed',String(scope===key));b.disabled=busy;}
   const terms=search.value.toLowerCase().split(/\s+/).filter(Boolean);only=filter.value;
@@ -789,7 +809,7 @@ async function initializeModernCalendar(){
   const fresh=IPSCCalendar.parse(doc,u.href);const map=new Map(records.map(r=>[r.id,r]));for(const r of fresh)map.set(r.id,r);records=[...map.values()];loaded.add(next);options();
  }catch(e){error.textContent='读取失败：'+e.message+'。当前显示已读取的数据，可重试或查看官网原始列表。';retry.hidden=false;}finally{busy=false;draw();}}
  for(const n of [search,club,kind,year,filter,results])n.addEventListener(n===search?'input':'change',()=>{page=1;draw();});
- options();draw();try{watched=(await chrome.storage.sync.get('watchedMatches')).watchedMatches||[];watchReady=true;draw();}catch{error.textContent='无法读取扩展关注列表；赛事浏览仍可使用。';}
+ options();draw();try{watched=await readCleanWatchedMatches();watchReady=true;draw();}catch{error.textContent='无法读取扩展关注列表；赛事浏览仍可使用。';}
 }
 
 
@@ -1131,6 +1151,7 @@ Past · 历史与成绩|Past · History and results
  for(const node of [root,...root.querySelectorAll('[aria-label],[placeholder],[title]')]){if(node.closest(excluded))continue;for(const attr of ['aria-label','placeholder','title']){if(!node.hasAttribute(attr))continue;const key=attr+'Original',outKey=attr+'Output';let state=originals.get(node)||{};const value=node.getAttribute(attr),source=value===state[outKey]?state[key]:value,output=translate(source);state[key]=source;state[outKey]=output;originals.set(node,state);if(value!==output)node.setAttribute(attr,output);}}}
  function refresh(){document.querySelectorAll(scope).forEach(root=>{root.lang=language==='zh'?'zh-CN':'en';process(root);});}
  async function init(){try{language=(await chrome.storage.local.get('ipscLanguage')).ipscLanguage==='zh'?'zh':'en';}catch{}
+ if(typeof readCleanWatchedMatches==='function'&&!document.querySelector('#matchesFuture,#matchesPast'))readCleanWatchedMatches().catch(error=>console.warn('Watchlist cleanup could not be saved; retry on the Calendar page.'));
  const bar=document.createElement('div');bar.id='ipsc-utility';bar.innerHTML='<time aria-label="Toronto time"></time><label>Language <select aria-label="Language"><option value="en">English</option><option value="zh">中文</option></select></label><span role="status"></span>';document.body.prepend(bar);const select=bar.querySelector('select');select.value=language;
  const style=document.createElement('style');style.textContent='#ipsc-utility{display:flex!important;position:sticky;top:0;z-index:50;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:18px;width:100%!important;padding:10px 22px;box-sizing:border-box;background:#183f35;color:white;font:14px system-ui}#ipsc-utility time{font-variant-numeric:tabular-nums}#ipsc-utility select{margin-left:8px;padding:5px;color:#173e32;background:white;border-radius:5px}#ipsc-utility label{margin:0}body.ipsc-report-open>#ipsc-utility{display:flex!important}';document.head.append(style);
  const tick=()=>{if(bar.parentElement!==document.body||document.body.firstElementChild!==bar)document.body.prepend(bar);bar.querySelector('time').textContent=new Intl.DateTimeFormat(language==='zh'?'zh-CN':'en-CA',{timeZone:'America/Toronto',year:'numeric',month:'short',day:'2-digit',weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date())+' · Toronto';};tick();setInterval(tick,1000);
@@ -1208,7 +1229,7 @@ toolsButton.onclick=()=>{
     const restore=document.createElement('input');restore.type='file';restore.accept='.json,application/json';restore.setAttribute('aria-label','Restore settings backup / 恢复设置备份');
     const status=document.createElement('p');status.setAttribute('role','status');
     backup.onclick=async()=>{try{
-      const payload={format:'ipsc-userscript-settings-v1',local:await chrome.storage.local.get(null),sync:await chrome.storage.sync.get(null)};
+      const payload={format:'ipsc-userscript-settings-v1',local:await chrome.storage.local.get(null),sync:{watchedMatches:await readCleanWatchedMatches()}};
       delete payload.local.ipscResultsLibraryV1;
       const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
       const a=document.createElement('a');a.href=url;a.download='ipsc-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
@@ -1218,7 +1239,7 @@ toolsButton.onclick=()=>{
       const file=restore.files[0];if(!file)return;if(file.size>1024*1024)throw Error('Backup exceeds 1 MB');
       const data=JSON.parse(await file.text());if(data.format!=='ipsc-userscript-settings-v1')throw Error('Invalid backup format');
       const local={};for(const [key,value] of Object.entries(data.local||{}))if(key==='ipscLanguage'||key==='signupDefaultsV1'||/^(signupPreference|squadPreference):\d+$/.test(key))local[key]=value;
-      const sync={};if(Array.isArray(data.sync?.watchedMatches))sync.watchedMatches=data.sync.watchedMatches;
+      const sync={};if(Array.isArray(data.sync?.watchedMatches))sync.watchedMatches=sanitizeWatchedMatches(data.sync.watchedMatches);
       if(!confirm('Replace saved language, presets and watchlist from this backup? / 用备份覆盖语言、预设及关注列表？'))return;
       await chrome.storage.local.set(local);await chrome.storage.sync.set(sync);status.textContent='Restored. Reload this page. / 已恢复，请刷新页面。';
     }catch(error){status.textContent=error.message;}finally{restore.value='';}};

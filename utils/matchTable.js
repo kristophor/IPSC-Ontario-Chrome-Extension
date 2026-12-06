@@ -186,7 +186,7 @@ function addWatchButton() {
 
             watchedMatches.push(match);
 
-            chrome.storage.sync.set({ watchedMatches: watchedMatches }, function () {
+            chrome.storage.sync.set({ watchedMatches: sanitizeWatchedMatches(watchedMatches) }, function () {
               console.log("Match added to watched matches:", matchId);
             });
 
@@ -196,7 +196,7 @@ function addWatchButton() {
             // Match found in watched list, so remove it
             watchedMatches.splice(matchIndex, 1);
 
-            chrome.storage.sync.set({ watchedMatches: watchedMatches }, function () {
+            chrome.storage.sync.set({ watchedMatches: sanitizeWatchedMatches(watchedMatches) }, function () {
               console.log("Match removed from watched matches:", matchId);
             });
 

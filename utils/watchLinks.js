@@ -37,3 +37,23 @@ function watchMatchesEntry(match, link, legacyId) {
   const saved = officialMatchLink(match.url);
   return (link && (match.id === link.id || saved?.id === link.id)) || match.id === legacyId;
 }
+
+// Persist only display fields and canonical match URLs, never an original URL
+// or arbitrary properties copied from a page/old backup.
+function sanitizeWatchedMatches(values) {
+  if (!Array.isArray(values)) return [];
+  return values.filter(v=>v&&typeof v==='object').map(v=>{
+    const link=officialMatchLink(v.url), item={};
+    for(const key of ['date','event','club','name'])if(typeof v[key]==='string')item[key]=v[key];
+    if(link)Object.assign(item,link);
+    else if(typeof v.id==='string'&&/^(?:[a-f0-9]{16,128}|(?:match|event):\d+)$/.test(v.id))item.id=v.id;
+    // Text-only legacy records still resolve by their visible metadata.
+    return item;
+  });
+}
+async function readCleanWatchedMatches() {
+  const data=await chrome.storage.sync.get('watchedMatches');
+  const clean=sanitizeWatchedMatches(data.watchedMatches);
+  if(JSON.stringify(data.watchedMatches||[])!==JSON.stringify(clean))await chrome.storage.sync.set({watchedMatches:clean});
+  return clean;
+}

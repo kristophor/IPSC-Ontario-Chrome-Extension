@@ -23,3 +23,18 @@ test('bookmarks open without calendar row and prefer fresh calendar route',()=>{
 test('watch toggle recognizes official identity and legacy hash after migration',()=>{
  const link=officialMatchLink('/registration/register/123');assert.ok(watchMatchesEntry({id:'legacy',url:link.url},link,'changed-hash'));assert.ok(watchMatchesEntry({id:'legacy'},link,'legacy'));assert.ok(watchMatchesEntry({id:link.id},link,'changed-hash'));assert.ok(!watchMatchesEntry({id:'another'},link,'legacy'));
 });
+test('watch storage drops session URLs, unknown fields and unsafe legacy links',()=>{
+ const rows=context.sanitizeWatchedMatches([
+  {id:'old',url:'https://reg.ipsc-ont.org/registration/register/123;jsessionid=SESSION?sessionId=OTHER#TOKEN',name:'Test',cookie:'COOKIE',sessionId:'SESSION',member_id:42},
+  {id:'https://example.test/?token=SECRET',url:'https://example.test/?token=SECRET',date:'2027-01-01',name:'Legacy'},
+  {url:'/registration/eventview.jsp?match_id=9&token=SECRET',name:'Event'}
+ ]);
+ assert.equal(rows[0].url,'https://reg.ipsc-ont.org/registration/register/123');assert.equal(rows[2].url,'https://reg.ipsc-ont.org/registration/eventview.jsp?match_id=9');
+ assert.equal(rows[1].url,undefined);assert.equal(rows[1].id,undefined);assert.equal(rows[1].name,'Legacy');assert.doesNotMatch(JSON.stringify(rows),/SESSION|OTHER|SECRET|TOKEN|COOKIE|member_id|sessionId/);
+});
+test('existing watchlist is sanitized and persisted without accessing browser cookies',async()=>{
+ let data={watchedMatches:[{url:'/registration/register/5;jsessionid=SECRET',name:'Match',sessionId:'SECRET'}]},writes=0;
+ context.chrome={storage:{sync:{get:async()=>data,set:async value=>{data=value;writes++;}}}};
+ const result=await context.readCleanWatchedMatches();assert.equal(result[0].url,'https://reg.ipsc-ont.org/registration/register/5');assert.doesNotMatch(JSON.stringify(data),/SECRET|jsessionid|sessionId/);assert.equal(writes,1);
+ await context.readCleanWatchedMatches();assert.equal(writes,1);
+});

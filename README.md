@@ -2,14 +2,16 @@
 
 Unofficial interface improvements for IPSC Ontario: modern calendars, squad browsing, manual registration presets and local PSC score analysis. English by default, with Chinese available. No automatic registration or background signup polling.
 
-## Install v1.7.2
+## Install v1.7.3
 
 Download the Chrome ZIP or Safari userscript from [Releases](https://github.com/kristophor/IPSC-Ontario-Chrome-Extension/releases/latest).
 
-- **Chrome:** unzip `ipsc-ontario-chrome-v1.7.2.zip` into a permanent folder. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select the folder containing `manifest.json`. For updates, replace the files in your existing installation folder and click **Reload** on the extension, then refresh the website. Keep the same installation folder to retain the extension identity and its stored data.
+- **Chrome:** unzip `ipsc-ontario-chrome-v1.7.3.zip` into a permanent folder. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select the folder containing `manifest.json`. For updates, replace the files in your existing installation folder and click **Reload** on the extension, then refresh the website. Keep the same installation folder to retain the extension identity and its stored data.
 - **iPhone / iPad Safari:** install [Userscripts](https://apps.apple.com/ca/app/userscripts/id1463298887), put `ipsc-ontario.user.js` into its scripts folder, enable the extension and allow the official site. See the [Userscripts installation guide](userscript/README.md). Do not enable both builds on the same browser page.
 
 ## Current features
+
+Privacy update in 1.7.3: saved watchlist URLs are canonicalized to remove session parameters, and existing records are cleaned on the next visit to the official site. The extension does not read or delete login cookies; same-origin reads use the browser's existing official session. Chrome watchlists use `storage.sync` (Google sync if enabled); presets and reports use local storage. Userscripts uses its own persistent storage. No developer-hosted collection endpoint is used. Previously exported files and historical sync copies cannot be erased by this update.
 
 - Upcoming, future and past events, persistent watchlist and direct match links.
 - Match/squad cards, dates, teammate search, readable rosters and native manual signup controls.
@@ -19,7 +21,7 @@ Download the Chrome ZIP or Safari userscript from [Releases](https://github.com/
 - Official results, member history, ranking, local PSC imports, stage/overall views and competitor comparisons.
 - A shared navigation bar, Toronto clock, English/Chinese interface and Safari ArrayBuffer decompression compatibility fix.
 
-Testing: 48 local tests passed on Windows, including saved-page DOM integration and synthetic signup scenarios. No production registration, withdrawal or squad move was tested. Safari Userscripts changes still need real-device confirmation. Imported PSC results are unofficial calculations; official published ranks remain the source of record.
+Testing: 50 local tests passed on Windows, including saved-page DOM integration and synthetic signup scenarios. No production registration, withdrawal or squad move was tested. Safari Userscripts changes still need real-device confirmation. Imported PSC results are unofficial calculations; official published ranks remain the source of record.
 
 ## Build packages
 

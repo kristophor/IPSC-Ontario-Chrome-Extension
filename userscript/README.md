@@ -14,6 +14,8 @@ If the file is later hosted at an HTTPS URL ending in `.user.js`, Userscripts al
 
 ## Included
 
+Version 1.7.3.1: watchlists are sanitized on reading, saving, backup export and backup restore. Only canonical match URLs and display fields persist; original URL session parameters and unknown record properties are dropped. Refresh the Calendar after updating to clean old records. Website login cookies remain managed by the browser and are not deleted.
+
 Version 1.7.2.1 (Chrome extension 1.7.2): Use **Preselect this squad** on a matchView roster card. The preference is saved locally for that match ID and can be cleared from the banner. On the corresponding registration page, the current official squad ID, radio availability and positive remaining capacity are checked before selection. A full/removed/disabled squad shows a message and preserves the current form selection. There is no alternate-squad guessing and no automatic Register click. The saved squad preference is device-wide for that match, independent of the per-member division presets, and is included in settings backups.
 
 On `/registration/matchView/{matchId}`, the sticky top bar provides **Go to signup**, disabled until the official **Registration Start Time** in Toronto time. A local countdown enables the link at that time without fetching or navigating. Unknown/invalid times keep it disabled. It uses the device clock and the already-loaded page, not a server-synchronized clock; refresh manually if the organizer changes the opening time. Once enabled, it opens `/registration/register/{matchId}` without returning to the calendar. **Reload signup** on a closed registration page follows the same gate. No automatic registration or polling.

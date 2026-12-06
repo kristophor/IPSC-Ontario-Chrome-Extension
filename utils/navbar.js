@@ -193,7 +193,7 @@ function initializeBasicPage(){
         
             if (matchIndex !== -1) {
                 watchedMatches.splice(matchIndex, 1);
-                chrome.storage.sync.set({ watchedMatches: watchedMatches }, function () {
+                chrome.storage.sync.set({ watchedMatches: sanitizeWatchedMatches(watchedMatches) }, function () {
                     console.log('Match removed from watched matches:', matchId);
                 });
                 $(event.target).closest('tr').remove();

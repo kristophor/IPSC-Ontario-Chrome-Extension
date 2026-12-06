@@ -35,7 +35,7 @@ toolsButton.onclick=()=>{
     const restore=document.createElement('input');restore.type='file';restore.accept='.json,application/json';restore.setAttribute('aria-label','Restore settings backup / 恢复设置备份');
     const status=document.createElement('p');status.setAttribute('role','status');
     backup.onclick=async()=>{try{
-      const payload={format:'ipsc-userscript-settings-v1',local:await chrome.storage.local.get(null),sync:await chrome.storage.sync.get(null)};
+      const payload={format:'ipsc-userscript-settings-v1',local:await chrome.storage.local.get(null),sync:{watchedMatches:await readCleanWatchedMatches()}};
       delete payload.local.ipscResultsLibraryV1;
       const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
       const a=document.createElement('a');a.href=url;a.download='ipsc-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
@@ -45,7 +45,7 @@ toolsButton.onclick=()=>{
       const file=restore.files[0];if(!file)return;if(file.size>1024*1024)throw Error('Backup exceeds 1 MB');
       const data=JSON.parse(await file.text());if(data.format!=='ipsc-userscript-settings-v1')throw Error('Invalid backup format');
       const local={};for(const [key,value] of Object.entries(data.local||{}))if(key==='ipscLanguage'||key==='signupDefaultsV1'||/^(signupPreference|squadPreference):\d+$/.test(key))local[key]=value;
-      const sync={};if(Array.isArray(data.sync?.watchedMatches))sync.watchedMatches=data.sync.watchedMatches;
+      const sync={};if(Array.isArray(data.sync?.watchedMatches))sync.watchedMatches=sanitizeWatchedMatches(data.sync.watchedMatches);
       if(!confirm('Replace saved language, presets and watchlist from this backup? / 用备份覆盖语言、预设及关注列表？'))return;
       await chrome.storage.local.set(local);await chrome.storage.sync.set(sync);status.textContent='Restored. Reload this page. / 已恢复，请刷新页面。';
     }catch(error){status.textContent=error.message;}finally{restore.value='';}};
